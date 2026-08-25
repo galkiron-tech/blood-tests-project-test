@@ -1,0 +1,212 @@
+[
+  {
+    "id": "scenario_01",
+    "title": "כל הערכים תקינים",
+    "name": "מיכל אברהמי",
+    "age": 34,
+    "sex": "female",
+    "context": "בדיקות דם שגרתיות שבוצעו במסגרת בדיקה תקופתית שנתית, ללא תלונות מיוחדות.",
+    "notes": null,
+    "values": {
+      "wbc": 6.5,
+      "hemoglobin": 13.0,
+      "ferritin": 60,
+      "hba1c": 5.2,
+      "ldl": 95,
+      "hdl": 58,
+      "triglycerides": 90,
+      "crp": 1.2
+    },
+    "previous_values": {},
+    "context_tags": []
+  },
+  {
+    "id": "scenario_02",
+    "title": "LDL בגבול העליון",
+    "name": "יוסי כהן",
+    "age": 45,
+    "sex": "male",
+    "context": "בדיקת שומנים במסגרת מעקב שגרתי, ללא תסמינים.",
+    "notes": null,
+    "values": {
+      "ldl": 142,
+      "hdl": 45,
+      "triglycerides": 110
+    },
+    "previous_values": {
+      "ldl": 122
+    },
+    "context_tags": []
+  },
+  {
+    "id": "scenario_03",
+    "title": "LDL גבוה",
+    "name": "רונית לוי",
+    "age": 52,
+    "sex": "female",
+    "context": "בדיקת פרופיל שומנים לאחר שרופאת המשפחה המליצה על מעקב בעקבות היסטוריה משפחתית של מחלות לב.",
+    "notes": null,
+    "values": {
+      "ldl": 178,
+      "hdl": 52,
+      "triglycerides": 130
+    },
+    "previous_values": {
+      "ldl": 151
+    },
+    "context_tags": [
+      "cardiovascular_family_history"
+    ]
+  },
+  {
+    "id": "scenario_04",
+    "title": "HbA1c בגבול העליון",
+    "name": "אבי מזרחי",
+    "age": 50,
+    "sex": "male",
+    "context": "בדיקה תקופתית במסגרת מעקב שגרתי, ללא תסמינים מיוחדים.",
+    "notes": null,
+    "values": {
+      "hba1c": 6.0
+    },
+    "previous_values": {
+      "hba1c": 5.7
+    },
+    "context_tags": []
+  },
+  {
+    "id": "scenario_05",
+    "title": "HbA1c גבוה",
+    "name": "שרה בן דוד",
+    "age": 58,
+    "sex": "female",
+    "context": "בדיקה שבוצעה לאחר שרופא המשפחה ציין עלייה קלה במשקל וצמא מוגבר בחודשים האחרונים.",
+    "notes": null,
+    "values": {
+      "hba1c": 7.1
+    },
+    "previous_values": {
+      "hba1c": 6.6
+    },
+    "context_tags": []
+  },
+  {
+    "id": "scenario_06",
+    "title": "פריטין נמוך בגבול",
+    "name": "נועה שגיא",
+    "age": 29,
+    "sex": "female",
+    "context": "נועה שומרת על תזונה צמחונית מזה מספר שנים ומגיעה לבדיקה תקופתית ללא תלונות משמעותיות.",
+    "notes": "תזונה צמחונית",
+    "values": {
+      "ferritin": 12,
+      "hemoglobin": 12.6
+    },
+    "previous_values": {},
+    "context_tags": [
+      "vegetarian_diet"
+    ]
+  },
+  {
+    "id": "scenario_07",
+    "title": "פריטין נמוך משמעותית",
+    "name": "דנה פרידמן",
+    "age": 38,
+    "sex": "female",
+    "context": "דנה מדווחת על תשישות קלה בחודשים האחרונים; רמת הפריטין ירדה בהדרגה משתי בדיקות קודמות.",
+    "notes": null,
+    "values": {
+      "ferritin": 7,
+      "hemoglobin": 12.3
+    },
+    "previous_values": {
+      "ferritin": 16
+    },
+    "context_tags": []
+  },
+  {
+    "id": "scenario_08",
+    "title": "המוגלובין נמוך + פריטין נמוך",
+    "name": "מאיה טל",
+    "age": 41,
+    "sex": "female",
+    "context": "מאיה מדווחת על עייפות ניכרת ומחזור וסתי כבד יחסית בחודשים האחרונים.",
+    "notes": null,
+    "values": {
+      "hemoglobin": 10.4,
+      "ferritin": 8
+    },
+    "previous_values": {
+      "hemoglobin": 11.8
+    },
+    "context_tags": []
+  },
+  {
+    "id": "scenario_09",
+    "title": "עלייה קלה ב-WBC לאחר מחלה ויראלית",
+    "name": "עידו שני",
+    "age": 27,
+    "sex": "male",
+    "context": "עידו חלה בשפעת לפני כשבועיים והחלים באופן מלא מבחינה קלינית.",
+    "notes": "מחלה ויראלית לאחרונה",
+    "values": {
+      "wbc": 10.4,
+      "crp": 3.0
+    },
+    "previous_values": {
+      "wbc": 6.8
+    },
+    "context_tags": [
+      "recent_viral_illness"
+    ]
+  },
+  {
+    "id": "scenario_10",
+    "title": "WBC גבוה + CRP גבוה",
+    "name": "טל אברג'יל",
+    "age": 33,
+    "sex": "male",
+    "context": "טל מדווח על חום וכאב גרון בימים האחרונים.",
+    "notes": null,
+    "values": {
+      "wbc": 12.8,
+      "crp": 18
+    },
+    "previous_values": {},
+    "context_tags": []
+  },
+  {
+    "id": "scenario_11",
+    "title": "CRP גבוה בלבד",
+    "name": "רחל גולן",
+    "age": 60,
+    "sex": "female",
+    "context": "בדיקת מעקב שבוצעה כשבוע לאחר ניתוח קל.",
+    "notes": "לאחר ניתוח לאחרונה",
+    "values": {
+      "crp": 13
+    },
+    "previous_values": {
+      "crp": 2.0
+    },
+    "context_tags": []
+  },
+  {
+    "id": "scenario_12",
+    "title": "ממצאים גבוליים מעורבים",
+    "name": "אורן ברק",
+    "age": 47,
+    "sex": "male",
+    "context": "בדיקה תקופתית שנתית ללא תסמינים ייחודיים.",
+    "notes": null,
+    "values": {
+      "ldl": 138,
+      "hba1c": 5.9,
+      "hdl": 37
+    },
+    "previous_values": {
+      "ldl": 128
+    },
+    "context_tags": []
+  }
+]
