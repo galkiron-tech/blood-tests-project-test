@@ -45,7 +45,7 @@ TREND_TEXT_HE = {
 # Trend engine
 # ---------------------------------------------------------------------------
 
-def analyze_trend(test_key: str, current_value: float, previous_value: Optional[float], unit: str = "") -> TrendResult:
+def analyze_trend(test_key: str, current_value: float, previous_value: Optional[float], unit: str = "", display_name: str = "") -> TrendResult:
     """Deterministic previous-vs-current comparison for one test.
 
     Never implies why a value changed -- only reports numeric direction and
@@ -53,7 +53,7 @@ def analyze_trend(test_key: str, current_value: float, previous_value: Optional[
     'increased' / 'decreased' / 'stable' / 'unavailable'.
     """
     if previous_value is None:
-        return TrendResult(test_key=test_key, previous_value=None, current_value=current_value, direction="unavailable", unit=unit)
+        return TrendResult(test_key=test_key, display_name=display_name, previous_value=None, current_value=current_value, direction="unavailable", unit=unit)
 
     absolute_change = round(current_value - previous_value, 4)
     percent_change = round((absolute_change / previous_value) * 100, 1) if previous_value != 0 else None
@@ -67,6 +67,7 @@ def analyze_trend(test_key: str, current_value: float, previous_value: Optional[
 
     return TrendResult(
         test_key=test_key,
+        display_name=display_name,
         previous_value=previous_value,
         current_value=current_value,
         absolute_change=absolute_change,
@@ -82,7 +83,7 @@ def analyze_trends(classified: list[ClassifiedLabResult]) -> dict[str, TrendResu
     """
     trends: dict[str, TrendResult] = {}
     for r in classified:
-        trend = analyze_trend(r.test_key, r.value, r.previous_value, unit=r.unit)
+        trend = analyze_trend(r.test_key, r.value, r.previous_value, unit=r.unit, display_name=r.name_he)
         if trend.direction != "unavailable":
             trends[r.test_key] = trend
     return trends

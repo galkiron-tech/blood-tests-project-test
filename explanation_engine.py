@@ -122,6 +122,7 @@ def generate_explanation(
         "possible_reasons": possible_reasons,
         "integration_text": enforce_safe_text(build_integration_text(result, context_findings, trend, context_tags, lab_defs)),
         "urgency_text": enforce_safe_text(urgency_text),
+        "reference_text": result.reference_text,
         "trend": trend,
         "previous_value": result.previous_value,
     }

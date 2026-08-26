@@ -713,3 +713,139 @@ def test_no_html_leakage_with_combination_and_trend_simultaneously():
     assert not at.exception
     _assert_no_misrendered_html(at, "combo_and_trend_simultaneously")
 
+
+# =============================================================================
+# FINAL PATCH REGRESSION TESTS
+# =============================================================================
+# These tests exist because of a real bug found by inspection: a numeric
+# range or two adjacent values embedded in Hebrew RTL prose (e.g. a
+# reference range "4.0-10.0", or "previous <- current") can visually
+# reorder in a real browser, per the Unicode Bidi Algorithm. Confirmed
+# empirically with python-bidi (a real UBA implementation) before fixing.
+# See FINAL_PATCH_NOTES.md for the full investigation.
+
+from bidi.algorithm import get_display  # noqa: E402
+
+
+def test_bidi_bug_is_real_reference_documentation():
+    """Not a test of app code -- a permanent, reproducible record that the
+    underlying bug class is real, so nobody "fixes" this by removing the
+    isolation markup later without understanding why it's there.
+    """
+    broken = "טווח: 4.0–10.0"
+    visual = get_display(broken)
+    # The numbers visually swap position when no bidi isolation is used.
+    assert "10.0" in visual.split("–")[0] or "10.0–4.0" in visual.replace(" ", "")
+
+
+def test_visit_brief_trend_uses_display_name_not_raw_test_key():
+    at = AppTest.from_file("app.py")
+    at.run(timeout=30)
+    _get_radio(at, "ניווט").set_value("התוצאות שלי").run(timeout=30)
+    at.selectbox[0].set_value("המוגלובין נמוך + פריטין נמוך — מאיה טל").run(timeout=30)
+    for b in at.button:
+        if "הכינו אותי" in b.label:
+            b.click().run(timeout=30)
+            break
+    joined = "\n".join(m.value for m in at.markdown)
+    assert "המוגלובין" in joined  # Hebrew display name present
+    # The raw internal key should not appear as a standalone visible label.
+    assert ">hemoglobin<" not in joined and "hemoglobin:" not in joined
+
+
+def test_visit_brief_trend_values_are_bidi_isolated():
+    at = AppTest.from_file("app.py")
+    at.run(timeout=30)
+    _get_radio(at, "ניווט").set_value("התוצאות שלי").run(timeout=30)
+    at.selectbox[0].set_value("המוגלובין נמוך + פריטין נמוך — מאיה טל").run(timeout=30)
+    for b in at.button:
+        if "הכינו אותי" in b.label:
+            b.click().run(timeout=30)
+            break
+    joined = "\n".join(m.value for m in at.markdown)
+    idx = joined.find("מגמות</h5>")
+    assert idx >= 0
+    section = joined[idx : idx + 400]
+    assert 'בדיקה קודמת:' in section and 'בדיקה נוכחית:' in section
+    assert section.count('<bdi dir="ltr">') >= 2  # both values isolated
+    assert "←" not in section  # the ambiguous arrow-between-numbers pattern is gone
+
+
+def test_results_table_reference_range_helper_isolates_numbers():
+    """render_results_table isn't currently wired into app.py's dashboard
+    (confirmed during this audit -- pre-existing, not caused by this
+    patch), but the fix must still be correct wherever it's used.
+    """
+    import pandas as pd
+
+    from ui import render_results_table  # noqa: F401 -- import succeeds
+    from ui import _isolate_numbers
+
+    fixed = _isolate_numbers("כ-4.0–10.0 אלפי תאים/מיקרוליטר (ערך לדוגמה)")
+    assert '<bdi dir="ltr">4.0–10.0</bdi>' in fixed
+
+
+def test_explainability_panel_present_and_bidi_safe_for_every_flagged_scenario():
+    at = AppTest.from_file("app.py")
+    at.run(timeout=30)
+    _get_radio(at, "ניווט").set_value("התוצאות שלי").run(timeout=30)
+    options = at.selectbox[0].options
+    checked_any = False
+    for opt in options:
+        at2 = AppTest.from_file("app.py")
+        at2.run(timeout=30)
+        _get_radio(at2, "ניווט").set_value("התוצאות שלי").run(timeout=30)
+        at2.selectbox[0].set_value(opt).run(timeout=30)
+        labels = [e.label for e in at2.expander]
+        if "🔍 למה התוצאה סומנה?" in labels:
+            checked_any = True
+            joined = "\n".join(m.value for m in at2.markdown)
+            assert "לכן הערך מסווג כ" in joined
+            assert '<bdi dir="ltr">' in joined
+    assert checked_any  # at least one scenario has a flagged finding to check
+
+
+def test_explainability_panel_never_leaks_dev_terminology():
+    at = AppTest.from_file("app.py")
+    at.run(timeout=30)
+    _get_radio(at, "ניווט").set_value("התוצאות שלי").run(timeout=30)
+    at.selectbox[0].set_value("פריטין נמוך משמעותית — דנה פרידמן").run(timeout=30)
+    joined = "\n".join(m.value for m in at.markdown)
+    for forbidden in ("Pydantic", "JSON", "lab_tests.json", "classifier.py", "DataFrame"):
+        assert forbidden not in joined
+
+
+def test_all_normal_scenario_includes_explicit_limitation_note():
+    at = AppTest.from_file("app.py")
+    at.run(timeout=30)
+    _get_radio(at, "ניווט").set_value("התוצאות שלי").run(timeout=30)
+    at.selectbox[0].set_value("כל הערכים תקינים — מיכל אברהמי").run(timeout=30)
+    captions = [c.value for c in at.caption]
+    assert any("אינן מהוות אישור לבריאות כללית" in c for c in captions)
+
+
+def test_print_hint_appears_on_prepare_for_doctor_page():
+    at = AppTest.from_file("app.py")
+    at.run(timeout=30)
+    _get_radio(at, "ניווט").set_value("התוצאות שלי").run(timeout=30)
+    at.selectbox[0].set_value("המוגלובין נמוך + פריטין נמוך — מאיה טל").run(timeout=30)
+    for b in at.button:
+        if "הכינו אותי" in b.label:
+            b.click().run(timeout=30)
+            break
+    joined = "\n".join(m.value for m in at.markdown)
+    assert "ניתן להדפיס" in joined
+
+
+def test_trend_section_shows_explicit_previous_and_current_values():
+    at = AppTest.from_file("app.py")
+    at.run(timeout=30)
+    for b in at.button:
+        if b.key == "demo_scenario_05":
+            b.click().run(timeout=30)
+            break
+    joined = "\n".join(m.value for m in at.markdown)
+    idx = joined.find('class="me-trend-values"')
+    assert idx >= 0
+    section = joined[idx : idx + 250]
+    assert "בדיקה קודמת:" in section and "בדיקה נוכחית:" in section

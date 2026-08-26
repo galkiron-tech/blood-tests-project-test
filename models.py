@@ -200,6 +200,7 @@ class TrendResult(BaseModel):
     """A structured, deterministic trend comparison for one test."""
 
     test_key: str
+    display_name: str = ""
     previous_value: Optional[float] = None
     current_value: float
     absolute_change: Optional[float] = None

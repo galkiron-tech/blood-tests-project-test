@@ -11,6 +11,7 @@ renders what those modules already decided.
 
 from __future__ import annotations
 
+import re
 import textwrap
 from typing import Optional
 
@@ -22,6 +23,39 @@ from models import ContextFinding, PatientAnalysis, TrendResult, VisitBrief
 
 STATUS_LABELS = {"normal": "תקין", "borderline": "גבולי", "abnormal": "חריג"}
 STATUS_ICONS = {"normal": "🟢", "borderline": "🟡", "abnormal": "🔴"}
+
+# Matches a bare number ("130", "5.7") or a dash-separated numeric range
+# ("4.0–10.0", "4.0-10.0").
+_NUMERIC_TOKEN_RE = re.compile(r"\d+(?:\.\d+)?(?:\s*[–-]\s*\d+(?:\.\d+)?)?")
+
+
+def _isolate_numbers(text: str) -> str:
+    """Wrap every numeric token or range in `text` in an explicit LTR bidi
+    isolate (<bdi dir="ltr">), so a browser can never visually reorder
+    numbers relative to each other or to surrounding Hebrew text.
+
+    WHY THIS EXISTS: verified empirically with a real Unicode Bidi
+    Algorithm implementation (python-bidi) that a plain string like
+    "טווח: 4.0–10.0" -- a numeric range embedded in Hebrew prose, with no
+    special markup -- renders with the two numbers in REVERSED visual
+    order ("10.0–4.0"). A single bare number next to Hebrew text does not
+    reverse; only two-number sequences (ranges, or two values compared
+    side by side) are at risk. <bdi dir="ltr"> is the HTML5 element
+    purpose-built for exactly this problem and is supported in all
+    evergreen browsers. See FINAL_PATCH_NOTES.md for the full
+    investigation and test_medexplain.py for the regression test.
+    """
+    return _NUMERIC_TOKEN_RE.sub(lambda m: f'<bdi dir="ltr">{m.group(0)}</bdi>', text)
+
+
+def _safe_value(value, unit: str = "") -> str:
+    """Render a single numeric value with a bidi isolate. Safe to use even
+    though a single bare number next to Hebrew doesn't reverse on its own
+    -- this is defense-in-depth so the pattern is applied consistently
+    everywhere a number appears, not just where a second number is nearby.
+    """
+    unit_part = f" {unit}" if unit else ""
+    return f'<bdi dir="ltr">{value}{unit_part}</bdi>'
 
 
 def _md_html(html: str) -> None:
@@ -134,6 +168,16 @@ def inject_css() -> None:
         .me-attention-chip-summary { font-size: 0.86rem; color: var(--me-text-secondary); }
 
         .me-trend-mini-caption { font-size: 0.85rem; color: var(--me-text-secondary); margin-bottom: 0.2rem; }
+        .me-trend-values { font-size: 0.92rem; color: var(--me-text); font-weight: 600; margin-bottom: 0.3rem; }
+        .me-print-hint { font-size: 0.82rem; color: var(--me-text-secondary); background: #F4FBFA; border-radius: 10px; padding: 0.5rem 0.9rem; margin: 0.3rem 0 1rem 0; }
+
+        @media print {
+            section[data-testid="stSidebar"], .stButton, .me-print-hint, div[data-testid="stExpander"] summary { display: none !important; }
+            .stApp { background: white !important; }
+            .me-visit-brief { border: none !important; box-shadow: none !important; }
+            div[data-testid="stExpander"] { border: none !important; box-shadow: none !important; }
+            div[data-testid="stExpander"] > div { display: block !important; }
+        }
         .me-trend-card { background: var(--me-card); border: 1px solid var(--me-border); border-radius: 16px; padding: 0.9rem 1.1rem 0.3rem 1.1rem; margin-bottom: 0.9rem; box-shadow: 0 2px 10px var(--me-shadow); }
         .me-trend-card h5 { margin: 0 0 0.2rem 0; font-size: 0.98rem; color: var(--me-accent-dark); }
 
@@ -216,7 +260,7 @@ def render_results_table(df: pd.DataFrame) -> None:
             trend_html = '<span style="font-size:0.82rem; color:var(--me-text-secondary); margin-right:0.4rem;">↓ ירד</span>'
         rows_html += (
             f"<tr><td>{row['display_name']} ({row['abbreviation']})</td>"
-            f"<td>{row['value']}{trend_html}</td><td>{row['unit']}</td><td>{row['reference_range']}</td>"
+            f"<td>{_safe_value(row['value'])}{trend_html}</td><td>{row['unit']}</td><td>{_isolate_numbers(row['reference_range'])}</td>"
             f"<td>{badge}</td></tr>"
         )
     st.markdown(
@@ -285,6 +329,10 @@ def render_attention_strip(explanations: list[dict]) -> None:
 def render_normal_results(df: pd.DataFrame) -> None:
     """Normal results are visually secondary: a single collapsed expander,
     not cards competing for attention with what actually needs discussion.
+    When every tested result is normal, adds an explicit note that a
+    normal panel doesn't establish overall health -- the summary headline
+    already avoids overclaiming by omission, but stating the limitation
+    directly is clearer for a patient reading quickly.
     """
     if df.empty:
         return
@@ -292,8 +340,10 @@ def render_normal_results(df: pd.DataFrame) -> None:
     if normal_df.empty:
         return
     with st.expander(f"תוצאות תקינות ({len(normal_df)})"):
-        items = "".join(f"<li>{row['display_name']} ({row['abbreviation']}): {row['value']} {row['unit']}</li>" for _, row in normal_df.iterrows())
+        items = "".join(f"<li>{row['display_name']} ({row['abbreviation']}): {_safe_value(row['value'], row['unit'])}</li>" for _, row in normal_df.iterrows())
         st.markdown(f"<ul>{items}</ul>", unsafe_allow_html=True)
+        if len(normal_df) == len(df):
+            st.caption("תוצאות תקינות בבדיקות שנבדקו אינן מהוות אישור לבריאות כללית — הן משקפות רק את מה שנבדק בפועל.")
 
 
 # ---------------------------------------------------------------------------
@@ -301,9 +351,16 @@ def render_normal_results(df: pd.DataFrame) -> None:
 # ---------------------------------------------------------------------------
 
 def render_trends_section(trend_items: list[tuple[str, TrendResult, go.Figure]]) -> None:
-    """A dedicated, visually distinct trend dashboard -- previous vs current
-    value plus a compact Plotly chart per trending test, shown together
-    rather than buried one-at-a-time inside individual result cards.
+    """A dedicated, visually distinct trend dashboard -- explicit previous
+    vs. current value text plus a compact Plotly chart per trending test,
+    shown together rather than buried one-at-a-time inside individual
+    result cards.
+
+    The previous/current values are shown as plain, explicitly-labeled
+    text (not a symbol or arrow placed between the two numbers) and each
+    number is individually bidi-isolated -- see _isolate_numbers()'s
+    docstring for why: two numbers placed side by side in RTL Hebrew
+    prose can visually reorder in a real browser.
     """
     if not trend_items:
         return
@@ -312,11 +369,9 @@ def render_trends_section(trend_items: list[tuple[str, TrendResult, go.Figure]])
     cols = st.columns(2) if len(trend_items) > 1 else [st.container()]
     for i, (display_name, trend, fig) in enumerate(trend_items):
         with cols[i % len(cols)]:
-            st.markdown(
-                f"""<div class="me-trend-card"><h5>{display_name}</h5>
-<div class="me-trend-mini-caption">{trend_labels.get(trend.direction, "")}</div>""",
-                unsafe_allow_html=True,
-            )
+            _md_html(f"""<div class="me-trend-card"><h5>{display_name}</h5>
+<div class="me-trend-values">בדיקה קודמת: {_safe_value(trend.previous_value, trend.unit)} &nbsp;|&nbsp; בדיקה נוכחית: {_safe_value(trend.current_value, trend.unit)}</div>
+<div class="me-trend-mini-caption">{trend_labels.get(trend.direction, "")}</div>""")
             render_trend_chart(fig)
             st.markdown("</div>", unsafe_allow_html=True)
 
@@ -325,12 +380,16 @@ def render_trends_section(trend_items: list[tuple[str, TrendResult, go.Figure]])
 # Explanation cards ("תוצאות מפורטות")
 # ---------------------------------------------------------------------------
 
+_DIRECTION_EXPLAIN = {"low": "נמוך מהטווח שהוגדר", "high": "גבוה מהטווח שהוגדר", "normal": "בתוך הטווח שהוגדר"}
+
+
 def render_explanation_card(explanation: dict, questions: list[str]) -> None:
     """Render one detailed explanation card with progressive disclosure:
     primary content is always visible; "what does this measure" / "what
-    can affect the value" live inside a collapsed expander. The trend chart
-    is intentionally NOT embedded here -- it has its own dedicated
-    dashboard section (render_trends_section) higher up the page hierarchy.
+    can affect the value" / "why was this flagged" live inside collapsed
+    expanders. The trend chart is intentionally NOT embedded here -- it
+    has its own dedicated dashboard section (render_trends_section) higher
+    up the page hierarchy.
 
     Built by joining a list of HTML fragments rather than a single static
     f-string template with an embedded placeholder -- a static template
@@ -343,7 +402,7 @@ def render_explanation_card(explanation: dict, questions: list[str]) -> None:
     parts = [
         '<div class="me-card">',
         f'<h4>{explanation["name_he"]} ({explanation["abbreviation"]}) &nbsp;{badge}</h4>',
-        f'<p style="font-size:1.1rem; font-weight:700; margin:0.2rem 0;">{explanation["value"]} {explanation["unit"]}</p>',
+        f'<p style="font-size:1.1rem; font-weight:700; margin:0.2rem 0;">{_safe_value(explanation["value"], explanation["unit"])}</p>',
         '<div class="me-section-label">סיכום קצר</div>',
         f'<p>{explanation["summary"]}</p>',
         '<div class="me-section-label">איך התוצאה משתלבת בתמונה הכוללת?</div>',
@@ -355,6 +414,15 @@ def render_explanation_card(explanation: dict, questions: list[str]) -> None:
         "</div>",
     ]
     _md_html("".join(parts))
+
+    with st.expander("🔍 למה התוצאה סומנה?"):
+        status_label = STATUS_LABELS.get(explanation["status"], explanation["status"])
+        direction_text = _DIRECTION_EXPLAIN.get(explanation["direction"], "")
+        reference_text = explanation.get("reference_text", "")
+        _md_html(f"""<p>תוצאה נוכחית: {_safe_value(explanation["value"], explanation["unit"])}</p>
+<p>טווח הייחוס שהוגדר באב-הטיפוס: {_isolate_numbers(reference_text)}</p>
+<p>לכן הערך מסווג כ<b>{status_label}</b>{" — " + direction_text if direction_text else ""}.</p>""")
+        st.caption("הסיווג נקבע באופן דטרמיניסטי מהשוואת הערך לטווח המוגדר — לא על-ידי מודל שפה.")
 
     with st.expander("מידע נוסף"):
         st.markdown(f"**מה הבדיקה מודדת?**  \n{explanation['what_it_measures']}")
@@ -404,26 +472,33 @@ def render_demo_card(icon: str, tag: str, title: str, description: str) -> None:
 def render_visit_brief(brief: VisitBrief) -> None:
     trend_labels = {"increased": "עלה", "decreased": "ירד", "stable": "ללא שינוי", "unavailable": ""}
 
-    parts = ['<div class="me-visit-brief"><h3>לקראת הפגישה שלך</h3>']
+    parts = [
+        '<div class="me-visit-brief">'
+        '<h3>לקראת הפגישה שלך</h3>'
+        '<p class="me-print-hint">💡 ניתן להדפיס תדריך זה באמצעות Ctrl+P (או Cmd+P במק) — התפריט הצדדי והכפתורים לא יודפסו.</p>'
+    ]
 
-    parts.append('<div class="me-visit-brief-section"><h5>1. מה בלט בתוצאות</h5>')
+    parts.append('<div class="me-visit-brief-section"><h5>עיקרי הדברים</h5>')
     if brief.key_findings:
         parts.append("<ul>" + "".join(f"<li>{f}</li>" for f in brief.key_findings) + "</ul>")
     else:
         parts.append("<p>כל התוצאות שנבדקו היו בטווח התקין.</p>")
     parts.append("</div>")
 
-    parts.append('<div class="me-visit-brief-section"><h5>2. אילו ממצאים כדאי לשקול יחד</h5>')
+    parts.append('<div class="me-visit-brief-section"><h5>ממצאים שכדאי לשקול יחד</h5>')
     if brief.combinations:
         parts.append("<ul>" + "".join(f"<li><b>{c.headline}:</b> {c.patient_message}</li>" for c in brief.combinations) + "</ul>")
     else:
         parts.append("<p>לא זוהה שילוב ממצאים המצריך התייחסות משותפת בבדיקה הנוכחית.</p>")
     parts.append("</div>")
 
-    parts.append('<div class="me-visit-brief-section"><h5>3. מגמות חשובות</h5>')
+    parts.append('<div class="me-visit-brief-section"><h5>מגמות</h5>')
     if brief.trends:
         items = "".join(
-            f"<li>{t.test_key}: {t.previous_value} ← {t.current_value} {t.unit} ({trend_labels.get(t.direction, '')})</li>"
+            f"<li><b>{t.display_name or t.test_key}</b> — "
+            f"בדיקה קודמת: {_safe_value(t.previous_value, t.unit)} | "
+            f"בדיקה נוכחית: {_safe_value(t.current_value, t.unit)} "
+            f"({trend_labels.get(t.direction, '')})</li>"
             for t in brief.trends
         )
         parts.append(f"<ul>{items}</ul>")
@@ -431,14 +506,14 @@ def render_visit_brief(brief: VisitBrief) -> None:
         parts.append("<p>לא הוזנו ערכים קודמים להשוואה.</p>")
     parts.append("</div>")
 
-    parts.append('<div class="me-visit-brief-section"><h5>4. שאלות מותאמות אישית לרופא</h5>')
+    parts.append('<div class="me-visit-brief-section"><h5>שאלות מומלצות לרופא/ה</h5>')
     if brief.questions:
         parts.append("<ol>" + "".join(f"<li>{q}</li>" for q in brief.questions) + "</ol>")
     else:
         parts.append("<p>לא נמצאו ממצאים המצריכים שאלות ייעודיות מעבר לשיחה השגרתית.</p>")
     parts.append("</div>")
 
-    parts.append('<div class="me-visit-brief-section"><h5>5. מה כדאי להביא לפגישה</h5>')
+    parts.append('<div class="me-visit-brief-section"><h5>מידע שכדאי להביא</h5>')
     parts.append("<ul>" + "".join(f"<li>{c}</li>" for c in brief.checklist) + "</ul></div>")
 
     parts.append("</div>")
